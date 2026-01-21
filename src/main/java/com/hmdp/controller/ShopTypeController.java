@@ -23,12 +23,10 @@ import java.util.List;
 @RequestMapping("/shop-type")
 public class ShopTypeController {
     @Autowired
-    private IShopTypeService typeService;
+    private IShopTypeService iShopTypeService;
 
     @GetMapping("list")
     public Result queryTypeList() {
-        List<ShopType> typeList = typeService
-                .query().orderByAsc("sort").list();
-        return Result.ok(typeList);
+        return iShopTypeService.queryType();
     }
 }
