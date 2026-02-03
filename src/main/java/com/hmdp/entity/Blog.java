@@ -41,7 +41,7 @@ public class Blog implements Serializable {
      */
     private Long userId;
     /**
-     * 用户图标
+     * 用户图标 标识该字段不是数据库表中的实际列，即告诉 MyBatis-Plus 框架这些字段不需要映射到数据库表的字段上。
      */
     @TableField(exist = false)
     private String icon;
