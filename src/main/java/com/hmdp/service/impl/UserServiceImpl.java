@@ -6,19 +6,25 @@ import cn.hutool.core.lang.UUID;
 import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hmdp.dto.LoginFormDTO;
+import com.hmdp.dto.Result;
 import com.hmdp.dto.UserDTO;
 import com.hmdp.entity.User;
 import com.hmdp.mapper.UserMapper;
 import com.hmdp.service.IUserService;
 import com.hmdp.utils.RegexUtils;
 import com.hmdp.utils.SystemConstants;
+import com.hmdp.utils.UserHolder;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.connection.BitFieldSubCommands;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -96,6 +102,76 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         stringRedisTemplate.expire(LOGIN_USER_KEY + token,LOGIN_USER_TTL,TimeUnit.MINUTES);
 
         return token;
+    }
+
+    /**
+     * 用户签到
+     * @return
+     */
+    public Result sign() {
+        //获取当前用户
+        Long userId = UserHolder.getUser().getId();
+
+        //获取日期
+        LocalDateTime now = LocalDateTime.now();
+
+        //拼接key
+        String keySuffix = now.format(DateTimeFormatter.ofPattern(":yyyyMM"));
+        String key = USER_SIGN_KEY + userId + keySuffix;
+
+        //获取今天是第几天
+        int dayOfMonth = now.getDayOfMonth();
+
+        //写入redis setbit
+        stringRedisTemplate.opsForValue().setBit(key, dayOfMonth - 1, true);
+        return Result.ok();
+    }
+
+    /**
+     * 统计连续签到天数
+     * @return
+     */
+    public Result signCount() {
+        //获取当前用户
+        Long userId = UserHolder.getUser().getId();
+
+        //获取日期
+        LocalDateTime now = LocalDateTime.now();
+
+        //拼接key
+        String keySuffix = now.format(DateTimeFormatter.ofPattern(":yyyyMM"));
+        String key = USER_SIGN_KEY + userId + keySuffix;
+
+        //获取今天是第几天
+        int dayOfMonth = now.getDayOfMonth();
+
+        //获取这个月到今天为止的所有签到记录，返回的值是十进制数字
+        List<Long> result = stringRedisTemplate
+                .opsForValue()
+                .bitField(key,
+                        BitFieldSubCommands
+                                .create()
+                                .get(BitFieldSubCommands.BitFieldType.unsigned(dayOfMonth)).valueAt(0)
+                );
+        if (result == null || result.isEmpty()) {
+            //没有签到结果
+            return Result.ok(0);
+        }
+        Long num = result.getFirst();
+        if (num == null || num == 0) {
+            return Result.ok(0);
+        }
+        //循环遍历，与1做与运算，为0或不为0，判断是否为连续签到。之后右移1位
+        int count = 0;
+        while (true){
+            if ((num & 1) == 0) {
+                break;
+            }else {
+                count++;
+            }
+            num >>>= 1;
+        }
+        return Result.ok(count);
     }
 
     /**
